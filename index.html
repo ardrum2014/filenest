@@ -76,6 +76,13 @@
         <label for="note">補充說明 <span>選填，先填再選類別</span></label>
         <input id="note" type="text" maxlength="40" placeholder="例如：調查報告" autocomplete="off">
         <div id="categories" class="categories"></div>
+        <div id="customForm" class="custom-form" hidden>
+          <label for="customCategory">自訂類別</label>
+          <input id="customCategory" type="text" maxlength="20" placeholder="例如：訪談紀錄" autocomplete="off" aria-describedby="customHint">
+          <p id="customError" class="error" role="alert"></p>
+          <div class="date-row"><button id="saveCustom" class="primary" type="button"></button><button id="cancelCustom" type="button">取消</button></div>
+          <p id="customHint" class="hint">會記在這台電腦，下次直接用；請不要輸入學生姓名。</p>
+        </div>
       </div>
 
       <div id="litForm" hidden>

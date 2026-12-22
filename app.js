@@ -225,8 +225,23 @@ function setCategory(name){
   for(const r of list){r.kind='admin';r.category=clear?'':name}
   const after=pool=>{const open=pool.filter(r=>!clean(r.category)&&r.kind!=='lit');return open.find(r=>order.indexOf(r)>at)||open[0]};
   if(wasDone||clear){refresh();reveal()}else{drawList();const next=after(mates)||after(order)||nextTodo();if(next)goTo(next);else{app.ticked.clear();refresh();reveal()}}
-  const left=todoCount();status(clear?`已取消「${name}」。`:`${list.length} 份分到「${name}」。${left?'':'全部完成，可以匯出了。'}`);
+  const left=todoCount();status(clear?`已取消「${name}」。`:`${list.length} 份分到「${name}」。${left?'':'全部完成，可以匯出了。'}`);return true;
 }
+// 「＋ 自訂」：新增類別後直接套用到目前的檔案；已經有同名類別就直接套用，不重複新增。
+function openCustom(open){
+  $('customForm').hidden=!open;$('customError').textContent='';$('customCategory').value='';drawPanel();
+  if(open){$('customCategory').focus({preventScroll:true});$('customForm').scrollIntoView({block:'nearest'})}else $('list').focus({preventScroll:true});
+}
+function saveCustom(){
+  const list=targets(),name=clean($('customCategory').value);if(app.busy||!list.length)return;
+  if(!name){$('customError').textContent='請輸入類別名稱。';$('customCategory').focus();return}
+  const added=createCategory(name);openCustom(false);
+  if(list.every(r=>clean(r.category)===name)){status(`這 ${list.length} 份已經是「${name}」。`);return}
+  if(setCategory(name)&&added)status(`已新增類別「${name}」。${$('status').textContent}`);
+}
+$('saveCustom').onclick=saveCustom;$('cancelCustom').onclick=()=>openCustom(false);
+$('customCategory').oninput=()=>{$('customError').textContent=''};
+$('customCategory').addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();openCustom(false)}});
 function applyLit(){
   const list=targets(),v={author:clean($('author').value),year:$('year').value.trim(),title:clean($('paperTitle').value)};if(app.busy||!list.length)return;
   let error='';if(list.length===1)error=!v.author?'請填作者。':!/^\d{4}$/.test(v.year)?'請填四位數西元年份。':!v.title?'請填文獻名稱。':'';else if(v.year&&!/^\d{4}$/.test(v.year))error='請填四位數西元年份。';else if(!v.author&&!v.year&&!v.title)error='請至少填一項要套用的資料。';
@@ -236,7 +251,7 @@ function applyLit(){
 }
 $('applyActivity').onclick=applyActivity;$('applyLit').onclick=applyLit;
 const onEnter=(id,run)=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();run()}});
-onEnter('activity',applyActivity);onEnter('note',()=>$('list').focus({preventScroll:true}));for(const id of ['author','year','paperTitle'])onEnter(id,applyLit);
+onEnter('activity',applyActivity);onEnter('customCategory',saveCustom);onEnter('note',()=>$('list').focus({preventScroll:true}));for(const id of ['author','year','paperTitle'])onEnter(id,applyLit);
 $('activity').oninput=()=>{app.dirtyActivity=!!$('activity').value.trim();$('activityError').textContent='';drawPanel()};
 function dateChanged(){app.dirtyDate=true;$('activityError').textContent='';drawPanel()}
 $('date').oninput=dateChanged;
@@ -256,6 +271,8 @@ function drawPanel(){
   const acts=app.groups.filter(g=>g.activity);
   $('activityChips').hidden=!acts.length;$('activityChips').replaceChildren(el('small','','加到：'),...acts.slice(-6).map(g=>{const b=el('button','',`${shortDay(g.date).split('（')[0]} ${g.name}`);b.type='button';b.title=g.title;b.setAttribute('aria-pressed',String(list.length>0&&list.every(r=>groupKey(r)===g.key)));b.onclick=()=>{$('date').value=g.date;$('activity').value=g.name;applyActivity()};return b}));
   $('categories').replaceChildren(...settings.categories.map((c,i)=>{const b=el('button');b.type='button';const on=list.length>0&&list.every(r=>clean(r.category)===c);b.setAttribute('aria-pressed',String(on));if(i<9)b.append(el('kbd','',String(i+1)));b.append(el('span','',c));b.title=on?'再按一次取消':c;b.onclick=()=>setCategory(c);return b}));
+  const add=el('button','add-category','＋ 自訂');add.type='button';add.setAttribute('aria-expanded',String(!$('customForm').hidden));add.onclick=()=>openCustom($('customForm').hidden);$('categories').append(add);
+  $('saveCustom').textContent=`新增，並套用到${app.ticked.size?` ${app.ticked.size} 份`:'這份'}`;
   // 還沒套用的輸入也先反映在檔名預覽上。
   const r=app.current;let name='';
   if(r){if(lit)name=baseName({...r,kind:'lit',author:$('author').value,year:$('year').value.trim(),title:$('paperTitle').value})+extension(r.file.name);else name=app.dirtyActivity||app.dirtyDate||!hasActivity(r)||r.kind==='lit'?baseName({...r,kind:'admin',date:$('date').value,activity:$('activity').value})+extension(r.file.name):app.names.get(r);if(lit&&!missing(r).length&&name.replace(extension(name),'')===baseName(r))name=app.names.get(r)}
@@ -279,7 +296,7 @@ function draw(){
 function refresh(){for(const r of [...app.ticked])if(!app.records.includes(r))app.ticked.delete(r);loadFields();draw();showPreview(app.current?.file||null)}
 function showPanel(name){app.panel=name;$('namePanel').hidden=name!=='name';$('exportPanel').hidden=name!=='export';if(name==='export'){app.ticked.clear();exportStatus('')}if(app.records.length)draw()}
 function setBusy(on){app.busy=on;$('workspace').inert=on;$('pick').disabled=on;if(app.records.length)draw()}
-function resetBatch(){app.records=[];app.ticked.clear();app.current=app.anchor=null;app.history=[];app.collapsed.clear();app.dirtyDate=app.dirtyActivity=false;app.tab='admin';out.lastSignature=null;$('onlyTodo').checked=false;$('activity').value='';status('');showPanel('name');refresh()}
+function resetBatch(){app.records=[];app.ticked.clear();app.current=app.anchor=null;app.history=[];app.collapsed.clear();app.dirtyDate=app.dirtyActivity=false;app.tab='admin';out.lastSignature=null;$('onlyTodo').checked=false;$('activity').value='';$('customForm').hidden=true;status('');showPanel('name');refresh()}
 
 // ===== 快速鍵 =====
 document.addEventListener('keydown',e=>{
@@ -305,7 +322,8 @@ function drawSettings(){
 function changedSettings(){saveSettings();drawSettings();if(app.records.length)draw()}
 $('openSettings').onclick=()=>{$('categoryError').textContent='';drawSettings();$('settings').showModal()};$('closeSettings').onclick=()=>$('settings').close();
 $('separator').onchange=()=>{settings.separator=$('separator').value;changedSettings()};$('customSeparator').onchange=()=>{settings.customSeparator=$('customSeparator').value;changedSettings()};
-function addCategory(){const c=clean($('newCategory').value);$('categoryError').textContent=!c?'請輸入類別名稱。':settings.categories.includes(c)?'已經有這個類別。':'';if($('categoryError').textContent)return;settings.categories.push(c);$('newCategory').value='';changedSettings()}
+function createCategory(name){if(settings.categories.includes(name))return false;settings.categories.push(name);changedSettings();return true}
+function addCategory(){const c=clean($('newCategory').value);$('categoryError').textContent=!c?'請輸入類別名稱。':settings.categories.includes(c)?'已經有這個類別。':'';if($('categoryError').textContent)return;$('newCategory').value='';createCategory(c)}
 $('addCategory').onclick=addCategory;onEnter('newCategory',addCategory);
 $('resetCategories').onclick=()=>{settings.categories=[...defaultCategories];changedSettings()};
 
