@@ -70,8 +70,8 @@
       <div id="adminForm">
         <h2>① 活動或案件 <small id="activityScope"></small></h2>
         <div id="activityChips" class="chips" hidden></div>
-        <label for="date">日期 <span id="roc"></span></label>
-        <div class="date-row"><button id="dayPrev" type="button" aria-label="前一天">←</button><input id="date" type="date" max="9999-12-31"><button id="dayNext" type="button" aria-label="後一天">→</button></div>
+        <label id="dateLabel" for="date">日期 <span id="roc"></span></label>
+        <div class="date-row"><button id="dayPrev" type="button" aria-label="前一天">←</button><input id="date" type="date" max="9999-12-31" aria-describedby="dateHint"><input id="dateRoc" type="text" maxlength="12" placeholder="例如：115.12.15" autocomplete="off" aria-describedby="dateHint" hidden><button id="dayNext" type="button" aria-label="後一天">→</button></div>
         <p id="dateHint" class="hint"></p>
         <label for="activity">活動或案件名稱</label>
         <input id="activity" type="text" maxlength="70" placeholder="例如：霸凌審查會議、午餐費調查" autocomplete="off" aria-describedby="activityHint">
@@ -136,6 +136,10 @@
 
 <dialog id="settings" aria-labelledby="settingsTitle">
   <h2 id="settingsTitle">設定</h2>
+  <label for="nameYear">檔名的年份</label>
+  <select id="nameYear"><option value="roc">民國，例如 115.12.15</option><option value="ad">西元，例如 2026.12.15</option></select>
+  <label for="dateInput">填日期的方式</label>
+  <select id="dateInput"><option value="ad">西元，可以點日曆選</option><option value="roc">民國，直接打字，例如 115.12.15</option></select>
   <label for="separator">檔名分隔方式</label>
   <div class="date-row"><select id="separator"><option value="-">連字號 -</option><option value="_">底線 _</option><option value=" ">空格</option><option value="">不分隔</option><option value="custom">自訂符號</option></select><input id="customSeparator" type="text" maxlength="5" placeholder="例如：・" aria-label="自訂分隔符號" hidden></div>
   <label>類別（前 9 個可用數字鍵）</label>

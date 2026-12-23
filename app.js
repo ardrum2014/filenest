@@ -120,7 +120,7 @@ function buildGroups(){
   for(const [key,list] of acts){
     const cats=new Map();for(const r of list){const c=clean(r.category);if(!cats.has(c))cats.set(c,[]);cats.get(c).push(r)}
     const rank=c=>c===''?-1:settings.categories.includes(c)?settings.categories.indexOf(c):999;
-    groups.push({key,title:`${roc(list[0].date)} ${clean(list[0].activity)}`,activity:true,date:list[0].date,name:list[0].activity,subs:[...cats].sort((a,b)=>rank(a[0])-rank(b[0])).map(([category,l])=>({category,label:category||'未分類',list:l}))});
+    groups.push({key,title:`${fileDate(list[0].date)} ${clean(list[0].activity)}`,activity:true,date:list[0].date,name:list[0].activity,subs:[...cats].sort((a,b)=>rank(a[0])-rank(b[0])).map(([category,l])=>({category,label:category||'未分類',list:l}))});
   }
   // 已命名的活動和還沒命名的日期一起照日期排，命名後大致留在原位，不會跳到清單另一頭。
   groups.sort((a,b)=>{const x=a.key.slice(2,12),y=b.key.slice(2,12);return x<y?-1:x>y?1:(a.activity?0:1)-(b.activity?0:1)});
@@ -266,7 +266,7 @@ function commitPending(all=false,saveDate=false){
   const badDate=d&&!ok?'日期沒有填完整，維持原本的日期。':'';if(!changes.length)return badDate;
   remember(`修改 ${changes.length} 份的日期或名稱`);for(const c of changes){c.r.date=c.date;c.r.activity=c.activity}
   const first=changes[0],alike=changes.every(c=>c.date===first.date&&c.activity===first.activity);
-  return (!alike?`已存下 ${changes.length} 份的修改。`:first.activity?`已存下修改：${changes.length} 份是 ${roc(first.date)}「${first.activity}」。`:`已記下剛才那${changes.length>1?` ${changes.length} `:''}份的日期 ${roc(first.date)}。`)+badDate;
+  return (!alike?`已存下 ${changes.length} 份的修改。`:first.activity?`已存下修改：${changes.length} 份是 ${fileDate(first.date)}「${first.activity}」。`:`已記下剛才那${changes.length>1?` ${changes.length} `:''}份的日期 ${fileDate(first.date)}。`)+badDate;
 }
 // 換檔時載入該檔的資料；還沒套用的輸入（例如先打好名稱、再去勾選檔案）會保留，並提醒還沒套用。
 function loadFields(){
@@ -278,28 +278,36 @@ function loadFields(){
   app.carried=app.dirtyDate&&(app.carried||moved);
   if(saved)status(saved,'復原',undo);else if(waiting)status(named?`剛才填的「${typed}」沒有套用到任何檔案，已清掉。`:`「${typed}」還沒套用。要用在${app.ticked.size?`勾選的 ${list.length} 份`:'這份'}，請按 Enter 或「套用」。`);
   if(!app.dirtyActivity){const v=same(list,'activity');$('activity').value=v??'';$('activity').placeholder=v===null?'（選到不同的名稱）':'例如：霸凌審查會議、午餐費調查'}
-  if(!app.dirtyDate){const v=same(list,'date');$('date').value=v||list.map(fileDay).sort()[0]}
+  if(!app.dirtyDate){const v=same(list,'date');$('date').value=v||list.map(fileDay).sort()[0];showRoc(true)}
   if(document.activeElement!==$('note')){const v=same(list,'note');$('note').value=v??'';$('note').placeholder=v===null?'（各份說明不同）':'例如：調查報告'}
   for(const [id,key] of [['author','author'],['year','year'],['paperTitle','title']])$(id).value=same(list,key)??'';
   $('activityError').textContent=$('litError').textContent='';
 }
 function drawHint(){
   const list=targets(),v=$('date').value,days=[...new Set(list.map(fileDay))].sort(),exif=list.length&&list.every(r=>r.shot.source==='exif');let text='',warn=true;
-  if(!validDate(v)){const ad=fromRoc(v)?.slice(0,4);text=ad?`年份要填西元。民國 ${ad-1911} 年會自動換成 ${ad} 年`:`請填完整的日期，年份用西元（今年是 ${new Date().getFullYear()}）`}
+  if(!validDate(v)&&rocInput())text='請填完整的民國日期，例如 '+roc(dateString(new Date()));
+  else if(!validDate(v)){const ad=fromRoc(v)?.slice(0,4);text=ad?`年份要填西元。民國 ${ad-1911} 年會自動換成 ${ad} 年`:`請填完整的日期，年份用西元（今年是 ${new Date().getFullYear()}）`}
   else if(days.length>1)text=`選到的檔案橫跨 ${shortDay(days[0])}～${shortDay(days.at(-1))}，請確認活動日期`;
   else if(days.length&&days[0]!==v&&app.carried){text=`日期沿用剛才填的；${list.length>1?'這些檔案':'這份'}的${exif?'拍攝日':'檔案日期'}是 ${shortDay(days[0])}，請確認`}
   else if(days.length&&days[0]!==v){text=`${exif?'照片拍攝日':'檔案日期'}是 ${shortDay(days[0])}，和填的不同`;warn=exif}
   else if(exif){text='依照片拍攝日填入';warn=false}
   else if(!list.every(hasActivity))text='依檔案日期填入，請確認是不是活動當天';
-  $('dateHint').textContent=text;$('dateHint').classList.toggle('warn',warn);$('roc').textContent=validDate(v)?'民國 '+roc(v):'';
+  $('dateHint').textContent=text;$('dateHint').classList.toggle('warn',warn);$('roc').textContent=!validDate(v)?'':rocInput()?'西元 '+v.replace(/-/g,'.'):'民國 '+roc(v);
 }
-function activityError(){return !validDate($('date').value)?'請填完整的日期，年份用西元。':!clean($('activity').value)?'請填活動或案件名稱。':''}
+function activityError(){return !validDate($('date').value)?(rocInput()?'請填完整的民國日期，例如 115.12.15。':'請填完整的日期，年份用西元。'):!clean($('activity').value)?'請填活動或案件名稱。':''}
 // 年份打成民國（例如 115）：打字途中不換，離開欄位或要用到日期時才換成西元。
 function fixRocYear(){const ad=fromRoc($('date').value);if(ad)$('date').value=ad;return !!ad}
+// 設定成用民國填日期時，改用文字欄 dateRoc；真正的日期一律存在 date 欄（西元），其他程式只看 date。
+const rocInput=()=>settings.dateInput==='roc';
+// 正在打字時不改欄位內容；打錯的字也留著，讓使用者自己改。
+function showRoc(force){
+  $('date').hidden=rocInput();$('dateRoc').hidden=!rocInput();$('dateLabel').htmlFor=rocInput()?'dateRoc':'date';
+  const v=$('date').value;if(force||document.activeElement!==$('dateRoc')&&validDate(v))$('dateRoc').value=validDate(v)?roc(v):'';
+}
 function setActivity(list,date,activity){for(const r of list){r.kind='admin';r.date=date;r.activity=activity}app.dirtyDate=app.dirtyActivity=app.carried=false}
 function applyActivity(){
   fixRocYear();
-  const list=targets(),error=activityError();if(app.busy||!list.length)return;$('activityError').textContent=error;if(error){(error.includes('日期')?$('date'):$('activity')).focus();return}
+  const list=targets(),error=activityError();if(app.busy||!list.length)return;$('activityError').textContent=error;if(error){(error.includes('日期')?$(rocInput()?'dateRoc':'date'):$('activity')).focus();return}
   const date=$('date').value,activity=clean($('activity').value),wasDone=list.every(r=>!missing(r).length),day=list.length===1&&!hasActivity(list[0])?fileDay(list[0]):null;
   remember(`名稱「${activity}」套用到 ${list.length} 份`);setActivity(list,date,activity);drawList();
   const mates=day?app.records.filter(r=>r.kind==='admin'&&!hasActivity(r)&&fileDay(r)===day):[];
@@ -351,6 +359,8 @@ onEnter('activity',applyActivity);onEnter('customCategory',saveCustom);onEnter('
 $('activity').oninput=()=>{app.dirtyActivity=!!$('activity').value.trim();$('activityError').textContent='';drawPanel()};
 function dateChanged(){app.dirtyDate=true;app.carried=false;$('activityError').textContent='';drawPanel()}
 $('date').oninput=dateChanged;
+$('dateRoc').oninput=()=>{$('date').value=readRoc($('dateRoc').value)||'';dateChanged()};
+$('dateRoc').onblur=()=>showRoc();onEnter('dateRoc',()=>$('activity').focus());
 $('date').onblur=()=>{if(fixRocYear()){const y=Number($('date').value.slice(0,4));dateChanged();status(`民國 ${y-1911} 年已換成西元 ${y} 年。`)}};
 const shiftDay=n=>{const d=new Date(($('date').value||dateString(new Date()))+'T12:00:00');d.setDate(d.getDate()+n);$('date').value=dateString(d);dateChanged()};
 $('dayPrev').onclick=()=>shiftDay(-1);$('dayNext').onclick=()=>shiftDay(1);
@@ -360,7 +370,7 @@ $('tabAdmin').onclick=()=>{app.tab='admin';drawPanel()};$('tabLit').onclick=()=>
 
 // ===== 繪製 =====
 function drawPanel(){
-  const list=targets(),scope=scopeText(),lit=app.tab==='lit',left=todoCount();
+  const list=targets(),scope=scopeText(),lit=app.tab==='lit',left=todoCount();showRoc();
   $('adminForm').hidden=lit;$('litForm').hidden=!lit;$('tabAdmin').setAttribute('aria-pressed',String(!lit));$('tabLit').setAttribute('aria-pressed',String(lit));
   for(const id of ['activityScope','categoryScope','litScope'])$(id).textContent=scope;
   $('applyActivity').textContent=$('applyLit').textContent=`套用到${app.ticked.size?` ${app.ticked.size} 份`:'這份'}（Enter）`;$('enterTip').hidden=!(app.dirtyActivity&&/[1-9１-９]$/.test($('activity').value.trim()));
@@ -418,12 +428,14 @@ document.addEventListener('keydown',e=>{
 
 // ===== 設定 =====
 function drawSettings(){
+  $('nameYear').value=settings.nameYear;$('dateInput').value=settings.dateInput;
   $('separator').value=settings.separator;$('customSeparator').value=settings.customSeparator;$('customSeparator').hidden=settings.separator!=='custom';
   $('categoryEditor').replaceChildren(...settings.categories.map((c,i)=>{const li=el('li');li.append(el('span','',c));for(const [mark,label,run,off] of [['↑','往前移',()=>{const l=settings.categories;[l[i-1],l[i]]=[l[i],l[i-1]]},i===0],['×','刪除',()=>settings.categories.splice(i,1),settings.categories.length===1]]){const b=el('button','',mark);b.type='button';b.disabled=off;b.setAttribute('aria-label',`${label} ${c}`);b.onclick=()=>{run();changedSettings()};li.append(b)}return li}));
 }
 function changedSettings(){saveSettings();drawSettings();if(app.records.length)draw()}
 $('openSettings').onclick=()=>{$('categoryError').textContent='';drawSettings();$('settings').showModal()};$('closeSettings').onclick=()=>$('settings').close();
 $('separator').onchange=()=>{settings.separator=$('separator').value;changedSettings()};$('customSeparator').onchange=()=>{settings.customSeparator=$('customSeparator').value;changedSettings()};
+for(const id of ['nameYear','dateInput'])$(id).onchange=()=>{settings[id]=$(id).value;changedSettings()};
 function createCategory(name){if(settings.categories.includes(name))return false;settings.categories.push(name);changedSettings();return true}
 function addCategory(){const c=clean($('newCategory').value);$('categoryError').textContent=!c?'請輸入類別名稱。':settings.categories.includes(c)?'已經有這個類別。':'';if($('categoryError').textContent)return;$('newCategory').value='';createCategory(c)}
 $('addCategory').onclick=addCategory;onEnter('newCategory',addCategory);

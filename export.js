@@ -57,7 +57,7 @@ $('export').onclick=async()=>{
       if(items.length===1){out.result=items[0].name;download(items[0].file,items[0].name);exportStatus(`✓ 已下載「${items[0].name}」。`)}
       else{
         const paths=uniqueZipNames(items.map(i=>[...i.path,i.name].join('/'))),zip=await makeZip(items.map((i,k)=>({name:paths[k],file:i.file})),n=>{now=items[n]||now;exportStatus(`正在打包 ${n} / ${items.length} 份…`)});
-        const groups=new Set(items.map(i=>i.group)),zipName=(groups.size===1?[...groups][0]:`檔案命名_${roc(dateString(new Date()))}`)+'.zip';
+        const groups=new Set(items.map(i=>i.group)),zipName=(groups.size===1?[...groups][0]:`檔案命名_${fileDate(dateString(new Date()))}`)+'.zip';
         items.forEach((i,k)=>{i.savedAs=paths[k].split('/').pop()});out.result=zipName;download(zip,zipName);exportStatus(`✓ 已打包成「${zipName}」下載。`);
       }
     }else{
@@ -81,7 +81,7 @@ $('export').onclick=async()=>{
 // 新舊檔名對照表：Excel 可以直接開。檔名開頭若是 = + - @，前面加「'」，免得被當成公式。
 $('saveReport').onclick=()=>{
   const cell=v=>`"${(/^[=+\-@]/.test(v)?"'":'')+v.replace(/"/g,'""')}"`,rows=[['原檔名','原資料夾','新檔名','新資料夾'],...out.report.map(i=>[i.from,i.fromDir,i.to,i.toDir])];
-  download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv'}),`新舊檔名對照表_${roc(dateString(new Date()))}.csv`);
+  download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv'}),`新舊檔名對照表_${fileDate(dateString(new Date()))}.csv`);
 };
 $('clearAll').onclick=()=>{
   if(app.busy)return;const left=todoCount(),gone=ready();if(!left){resetBatch();return}
