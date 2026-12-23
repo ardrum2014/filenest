@@ -14,7 +14,7 @@
 <header>
   <span class="logo"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 10h8l3 3h9v12H6z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 10V6h12v7M11 19h10M11 22h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
   <h1>檔案命名小幫手<small>南寧高中 · 生輔組</small></h1>
-  <ol class="steps" aria-label="整理步驟"><li id="step1">① 加入檔案</li><li id="step2">② 分類命名</li><li id="step3">③ 匯出</li></ol>
+  <ol class="steps" aria-label="整理步驟"><li id="step1">① 加入檔案</li><li id="step2"><button type="button" disabled>② 分類命名</button></li><li id="step3"><button type="button" disabled>③ 匯出</button></li></ol>
   <span class="badge">● 檔案只在這台電腦處理</span>
   <button id="openSettings" type="button">設定</button>
 </header>
@@ -27,10 +27,11 @@
     <strong>把檔案或資料夾拖進來</strong>
     <p>好幾場活動混在一起、原檔名是亂數都沒關係。原始檔案不會被修改。</p>
     <button id="pick" class="primary" type="button">選擇檔案</button>
+    <p id="welcomeStatus" class="hint warn" role="status"></p>
   </div>
   <ol class="howto">
     <li><b>選取</b>勾選同一場活動的檔案</li>
-    <li><b>命名</b>活動日期和名稱只填一次</li>
+    <li><b>命名</b>填一次日期和名稱，按 Enter</li>
     <li><b>分類</b>看預覽，按 1～9 選類別</li>
   </ol>
 </main>
@@ -69,12 +70,15 @@
         <div class="date-row"><button id="dayPrev" type="button" aria-label="前一天">←</button><input id="date" type="date"><button id="dayNext" type="button" aria-label="後一天">→</button></div>
         <p id="dateHint" class="hint"></p>
         <label for="activity">活動名稱</label>
-        <input id="activity" type="text" maxlength="70" placeholder="例如：霸凌審查會議" autocomplete="off">
+        <input id="activity" type="text" maxlength="70" placeholder="例如：霸凌審查會議" autocomplete="off" aria-describedby="activityHint">
+        <p id="activityHint" class="hint">會寫進檔名，請勿填學生姓名；個案請用代號。</p>
+        <p id="enterTip" class="hint warn" hidden>要選類別嗎？先按 Enter 套用名稱，再按數字鍵。</p>
         <button id="applyActivity" class="wide" type="button"></button>
         <p id="activityError" class="error" role="alert"></p>
         <h2>② 類別 <small id="categoryScope"></small></h2>
         <label for="note">補充說明 <span>選填，先填再選類別</span></label>
-        <input id="note" type="text" maxlength="40" placeholder="例如：調查報告" autocomplete="off">
+        <input id="note" type="text" maxlength="40" placeholder="例如：調查報告" autocomplete="off" aria-describedby="noteHint">
+        <p id="noteHint" class="hint">會寫進檔名，請勿填學生姓名。</p>
         <div id="categories" class="categories"></div>
         <div id="customForm" class="custom-form" hidden>
           <label for="customCategory">自訂類別</label>
@@ -97,16 +101,19 @@
       <div class="result"><small>這份的新檔名</small><strong id="resultName"></strong></div>
     </div>
     <button id="goNext" class="primary wide" type="button"></button>
+    <button id="exportReady" class="link" type="button" hidden></button>
   </section>
 
   <section id="exportPanel" class="panel side-panel" aria-label="匯出" hidden>
     <div class="side-scroll">
       <h2>匯出 <small id="exportCount"></small></h2>
+      <p id="partialHint" class="hint warn" hidden></p>
       <label for="folderBy">分類到子資料夾</label>
       <select id="folderBy"><option value="">不分類，全部放在一起</option><option value="activity">依活動</option><option value="purpose">依類別</option><option value="date">依日期</option><option value="activity-purpose">依活動，再依類別</option></select>
       <label>儲存位置</label>
       <div id="directory" class="directory"></div>
       <button id="chooseDir" class="wide" type="button">選擇資料夾</button>
+      <p id="dirHint" class="hint">不能直接選「桌面」「文件」「下載」本身，要選裡面的資料夾。還沒有的話，先新增一個，例如「已整理」。</p>
       <h2>匯出後的樣子</h2>
       <div id="tree" class="tree"></div>
     </div>
@@ -117,7 +124,7 @@
   </section>
 </main>
 
-<footer>© 製作人：Claude | 靈感與設計：115學年度南寧高中生輔組組長</footer>
+<footer>© 115學年度南寧高中生輔組組長 | 以 Claude 協助製作</footer>
 <div id="dropOverlay" class="drop-overlay" hidden><strong>放開滑鼠，加入檔案</strong></div>
 
 <dialog id="settings" aria-labelledby="settingsTitle">
@@ -131,6 +138,7 @@
   <button id="resetCategories" class="link" type="button">還原預設類別</button>
   <h2>快速鍵</h2>
   <dl class="keys"><dt>1～9</dt><dd>設定類別</dd><dt>↑ ↓</dt><dd>換檔預覽</dd><dt>← →</dt><dd>PDF 翻頁</dd><dt>Shift／Ctrl＋點選</dt><dd>多選</dd><dt>Alt＋↑ ↓</dt><dd>調整順序</dd><dt>Ctrl＋Z</dt><dd>復原</dd><dt>Delete</dt><dd>從清單移除</dd></dl>
+  <p class="hint"><a href="vendor/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">第三方元件授權</a></p>
   <button id="closeSettings" class="primary wide" type="button">完成</button>
 </dialog>
 

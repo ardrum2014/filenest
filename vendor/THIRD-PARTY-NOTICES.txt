@@ -1,0 +1,43 @@
+檔案命名小幫手：第三方元件授權說明
+
+本工具的 PDF 與 HEIC 預覽使用下列第三方元件，著作權屬各原作者。
+PDF.js 已重新打包成一般網頁指令檔，附屬資料檔包在 pdf-assets.js。
+各授權全文在 vendor/licenses/ 資料夾（PDF.js 在 vendor/LICENSE-pdfjs.txt）。
+更新網站或轉給別人時，請連同這些授權檔一起保留。
+
+
+一、HEIC 照片預覽（heic2any.min.js）
+
+- heic2any 0.0.4：MIT（licenses/heic2any.txt）
+  https://github.com/alexcorvi/heic2any
+- libheif：GNU LGPL 第 3 版（licenses/libheif.txt，含 GPL 第 3 版全文）
+  原始碼：https://github.com/strukturag/libheif
+- libde265（libheif 的 HEVC 解碼元件）：GNU LGPL 第 3 版（licenses/libde265.txt）
+  原始碼：https://github.com/strukturag/libde265
+- gifshot：MIT（licenses/gifshot.txt）
+  https://github.com/yahoo/gifshot
+- NeuQuant（gifshot 內的減色演算法，Anthony Dekker）：licenses/neuquant.txt
+
+libheif 與 libde265 是 LGPL 函式庫，使用者可以自行修改，
+並以修改後的版本替換 vendor/heic2any.min.js；本工具不限制為此目的進行的修改、除錯或還原工程。
+
+
+二、PDF 預覽（pdf.js、pdf-worker.js、pdf-assets.js）
+
+- PDF.js 6.4.299：Apache License 2.0（LICENSE-pdfjs.txt）
+  https://github.com/mozilla/pdf.js
+- core-js 3.50.0：MIT（licenses/core-js.txt）
+- Adobe CMap 字元對應表：BSD 式授權（licenses/adobe-cmap.txt）
+- Foxit 字型：BSD 式授權（licenses/foxit-fonts.txt）
+- Liberation Sans 字型：GPL 第 2 版加字型嵌入例外（licenses/liberation-fonts.txt）
+  原始碼：https://github.com/liberationfonts
+- JBIG2 解碼（PDFium）：licenses/jbig2.txt、licenses/pdfjs-jbig2.txt
+- OpenJPEG：BSD 2-Clause（licenses/openjpeg.txt、licenses/pdfjs-openjpeg.txt）
+- qcms：MIT（licenses/qcms.txt、licenses/pdfjs-qcms.txt）
+- QuickJS：MIT（licenses/quickjs.txt、licenses/pdfjs-quickjs.txt）
+
+
+三、介面字型
+
+- 芫荽（Iansui）：SIL Open Font License 1.1，由 Google Fonts 載入，沒有放在本工具裡。
+  https://github.com/ButTaiwan/iansui

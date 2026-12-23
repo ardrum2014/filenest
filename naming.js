@@ -10,10 +10,11 @@ const fullWidth={'<':'〈','>':'〉',':':'：','"':'＂','/':'／','\\':'＼','|
 const clean=s=>{const out=(s||'').trim().replace(/[<>:"/\\|?*]/g,c=>fullWidth[c]).replace(/[\u0000-\u001f]/g,'').replace(/[. ]+$/g,'');return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(out)?out+'_':out};
 const extension=name=>{const pos=name.lastIndexOf('.');return pos>0&&pos<name.length-1?name.slice(pos):''};
 
-const defaultCategories=['簽到表','會議記錄','會議附件','活動照片','通知單','實施計畫','成果報告','公文附件'];
+const defaultCategories=['簽到表','會議紀錄','會議附件','活動照片','通知單','實施計畫','成果報告','公文附件'];
 const settings={separator:'-',customSeparator:'',categories:[...defaultCategories],folderBy:''};
 // 只記住設定（分隔方式、類別、資料夾分類）；活動名稱和檔名可能涉及個案，不會留在電腦裡。
-function loadSettings(){try{const s=JSON.parse(localStorage.getItem('filenest.settings')||'{}');for(const k of ['separator','customSeparator','folderBy'])if(typeof s[k]==='string')settings[k]=s[k];if(Array.isArray(s.categories)){const list=[...new Set(s.categories.filter(c=>typeof c==='string').map(clean).filter(Boolean))];if(list.length)settings.categories=list}}catch(e){}}
+// 舊版預設類別「會議記錄」已依法律統一用字改為「會議紀錄」，讀到舊設定時一併換掉。
+function loadSettings(){try{const s=JSON.parse(localStorage.getItem('filenest.settings')||'{}');for(const k of ['separator','customSeparator','folderBy'])if(typeof s[k]==='string')settings[k]=s[k];if(Array.isArray(s.categories)){const list=[...new Set(s.categories.filter(c=>typeof c==='string').map(clean).filter(Boolean).map(c=>c==='會議記錄'?'會議紀錄':c))];if(list.length)settings.categories=list}}catch(e){}}
 function saveSettings(){try{localStorage.setItem('filenest.settings',JSON.stringify(settings))}catch(e){}}
 function separator(){return settings.separator==='custom'?settings.customSeparator.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'')||'-':settings.separator}
 

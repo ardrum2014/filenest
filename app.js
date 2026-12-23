@@ -1,6 +1,6 @@
 'use strict';
 // 主畫面：清單、選取、活動與類別、復原。
-const app={records:[],ordered:[],visible:[],subs:new Map(),names:new Map(),ticked:new Set(),current:null,anchor:null,busy:false,panel:'name',tab:'admin',history:[],collapsed:new Set(),dirtyDate:false,dirtyActivity:false,serial:0};
+const app={records:[],ordered:[],visible:[],subs:new Map(),names:new Map(),ticked:new Set(),current:null,anchor:null,busy:false,panel:'name',tab:'admin',history:[],collapsed:new Set(),dirtyDate:false,dirtyActivity:false,carried:false,fieldList:[],loadedFor:null,serial:0};
 const fileDay=r=>dateString(new Date(r.shot.time));
 const shortDay=v=>{const d=new Date(v+'T12:00:00');return `${d.getMonth()+1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`};
 const groupKey=r=>r.kind==='lit'?'lit':hasActivity(r)?`a:${r.date}|${clean(r.activity)}`:`d:${fileDay(r)}`;
@@ -8,42 +8,46 @@ const groupKey=r=>r.kind==='lit'?'lit':hasActivity(r)?`a:${r.date}|${clean(r.act
 function targets(){return app.ticked.size?app.ordered.filter(r=>app.ticked.has(r)):app.current?[app.current]:[]}
 function scopeText(){return app.ticked.size?`勾選的 ${app.ticked.size} 份`:'目前這份'}
 const todoCount=()=>app.records.filter(r=>missing(r).length).length;
+const ready=()=>app.records.filter(r=>!missing(r).length); // 名稱和類別都填好、可以匯出的檔案
 
 // ===== 狀態列與復原 =====
 let statusHandler=null;
-function status(text,label,handler){$('status').textContent=text||'';$('status').title=text||'';statusHandler=handler||null;$('statusAction').hidden=!handler;$('statusAction').textContent=label||''}
+function status(text,label,handler){$('status').textContent=text||'';$('status').title=text||'';statusHandler=handler||null;$('statusAction').hidden=!handler;$('statusAction').textContent=label||'';$('welcomeStatus').textContent=app.records.length?'':text||''}
 $('statusAction').onclick=()=>{const run=statusHandler;status('');run&&run()};
 function remember(label){app.history.push({label,records:[...app.records],data:app.records.map(r=>Object.fromEntries(namingFields.map(k=>[k,r[k]]))),current:app.current});if(app.history.length>60)app.history.shift()}
 function undo(){
   if(app.busy)return;const last=app.history.pop();if(!last)return;
   app.records=last.records;app.records.forEach((r,i)=>Object.assign(r,last.data[i]));
   app.ticked.clear();app.current=app.records.includes(last.current)?last.current:app.records[0]||null;app.anchor=app.current;
-  app.dirtyDate=app.dirtyActivity=false;showPanel('name');refresh();status(`已復原：${last.label}`);
+  app.dirtyDate=app.dirtyActivity=app.carried=false;showPanel('name');refresh();status(`已復原：${last.label}`);
 }
 $('undo').onclick=undo;
 
 // ===== 加入檔案 =====
+// 系統隱藏檔直接略過；捷徑、Office 開檔時的暫存檔（~$）、還沒下載完的檔案也不加入，但會告訴使用者略過幾個。
+const systemFile=/^(\.|thumbs\.db$|desktop\.ini$)/i,junkFile=/^~\$|\.(lnk|url|tmp|crdownload|partial|part)$/i;
 async function addFiles(list){
-  if(app.busy)return;const files=[...list];if(!files.length){status('沒有找到可加入的檔案。');return}
+  if(app.busy)return;const found=[...list].filter(f=>!systemFile.test(f.name)),files=found.filter(f=>!junkFile.test(f.name)),junk=found.length-files.length;
+  if(!files.length){status(junk?`這 ${junk} 個是捷徑或暫存檔，不需要整理，沒有加入。`:'沒有找到可加入的檔案。');return}
   const sig=f=>`${f.name}|${f.size}|${f.lastModified}`,known=new Set(app.records.map(r=>sig(r.file))),fresh=[];
   for(const f of files){const key=sig(f);if(!known.has(key)){known.add(key);fresh.push(f)}}
-  const skipped=files.length-fresh.length;if(!fresh.length){status(`這 ${skipped} 份已經在清單裡，沒有重複加入。`);return}
+  const skipped=files.length-fresh.length;if(!fresh.length){status(`這 ${skipped} 份已經在清單裡，沒有重複加入。${junk?`另外略過 ${junk} 個捷徑或暫存檔。`:''}`);return}
   setBusy(true);status(`正在讀取 ${fresh.length} 份檔案的日期…`);
   const made=new Array(fresh.length);let next=0;
   await Promise.all(Array.from({length:8},async()=>{while(next<fresh.length){const i=next++,f=fresh[i];let shot=null;try{shot=await readShotTime(f)}catch(e){}made[i]=newRecord(f,shot||{time:f.lastModified,source:'file'});made[i].id=++app.serial}}));
   made.sort((a,b)=>a.shot.time-b.shot.time||a.file.name.localeCompare(b.file.name,'zh-Hant',{numeric:true}));
-  setBusy(false);remember(`加入 ${made.length} 份`);app.records=[...app.records,...made];
+  setBusy(false);commitPending();remember(`加入 ${made.length} 份`);app.records=[...app.records,...made];
   if(!app.current)app.current=made.slice().sort((a,b)=>fileDay(a)<fileDay(b)?-1:fileDay(a)>fileDay(b)?1:0)[0];
   if(made.some(r=>/\.pdf$/i.test(r.file.name)))loadPdfEngine().catch(()=>{});
   showPanel('name');refresh();
-  status(`已加入 ${made.length} 份${skipped?`，略過 ${skipped} 份重複的`:''}。請勾選同一場活動的檔案，再填活動名稱。`);
+  status(`已加入 ${made.length} 份${skipped?`，略過 ${skipped} 份重複的`:''}${junk?`，略過 ${junk} 個捷徑或暫存檔`:''}。請勾選同一場活動的檔案，再填活動名稱。`);
 }
 // 拖進來的若是資料夾，就展開裡面（含子資料夾）的所有檔案；系統隱藏檔略過。
 async function droppedFiles(transfer){
   const entries=[...(transfer.items||[])].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);if(!entries.length)return [...transfer.files];
-  const found=[],skip=/^(\.|thumbs\.db$|desktop\.ini$)/i;
+  const found=[];
   const walk=async entry=>{
-    if(skip.test(entry.name))return;
+    if(systemFile.test(entry.name))return;
     if(entry.isFile){found.push(await new Promise((ok,fail)=>entry.file(ok,fail)));return}
     const reader=entry.createReader();let batch;do{batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail));for(const c of batch)await walk(c)}while(batch.length);
   };
@@ -140,23 +144,35 @@ function page(delta){
 $('prevFile').onclick=()=>page(-1);$('nextFile').onclick=()=>page(1);
 function nextTodo(from=app.current){const i=app.ordered.indexOf(from);return [...app.ordered.slice(i+1),...app.ordered.slice(0,i+1)].find(r=>missing(r).length)}
 function goNextTodo(){const r=nextTodo();if(r)goTo(r)}
-$('goNext').onclick=()=>todoCount()?goNextTodo():showPanel('export');
+// 離開目前這份之前，先把打好但沒按「套用」的日期和名稱存下來；填錯時停在原地。
+function leaveFields(){
+  if(app.tab==='admin'&&app.dirtyActivity&&activityError()){$('activityError').textContent=activityError();return null}
+  const saved=commitPending(true,true);if(saved)refresh();return saved;
+}
+$('goNext').onclick=()=>{const saved=leaveFields();if(saved===null)return;todoCount()?goNextTodo():showPanel('export');if(saved)status(saved,'復原',undo)};
+function openExport(){
+  if(app.busy||!app.records.length||app.panel==='export')return;const saved=leaveFields();if(saved===null)return;
+  if(!ready().length){status('還沒有完成的檔案可以匯出。每份都要有活動名稱和類別。');return}
+  showPanel('export');if(saved)status(saved,'復原',undo);
+}
+$('exportReady').onclick=openExport;$('step3').firstElementChild.onclick=openExport;
+$('step2').firstElementChild.onclick=()=>{if(!app.busy&&app.records.length&&app.panel!=='name')showPanel('name')};
 $('onlyTodo').onchange=()=>{drawList();reveal()};
 $('selectAll').onchange=()=>{if($('selectAll').checked)tick(app.visible,true);else{app.ticked.clear();afterSelect()}};
 
 // ===== 順序、移除、拖曳 =====
 function moveInGroup(r,delta){
-  const sub=app.subs.get(r),other=sub&&sub[sub.indexOf(r)+delta];if(!other)return;remember('調整順序');
+  const sub=app.subs.get(r),other=sub&&sub[sub.indexOf(r)+delta];if(!other)return;commitPending();remember('調整順序');
   const a=app.records.indexOf(r),b=app.records.indexOf(other);[app.records[a],app.records[b]]=[app.records[b],app.records[a]];app.current=r;loadFields();draw();showPreview(r.file);reveal();
 }
 function removeRecords(list){
-  if(!list.length)return;remember(`移除 ${list.length} 份`);const gone=new Set(list),i=app.ordered.indexOf(app.current);
+  if(!list.length)return;commitPending();remember(`移除 ${list.length} 份`);const gone=new Set(list),i=app.ordered.indexOf(app.current);
   const next=[...app.ordered.slice(Math.max(0,i)),...app.ordered.slice(0,Math.max(0,i)).reverse()].find(r=>!gone.has(r));
   app.records=app.records.filter(r=>!gone.has(r));for(const r of gone)app.ticked.delete(r);if(gone.has(app.current))app.current=next||null;refresh();status(`已從清單移除 ${list.length} 份，電腦裡的檔案還在。`,'復原',undo);
 }
 $('removeSelected').onclick=()=>removeRecords(targets());
 $('sortMode').onchange=()=>{
-  const mode=$('sortMode').value;$('sortMode').value='';if(!mode)return;remember('重新排序');
+  const mode=$('sortMode').value;$('sortMode').value='';if(!mode)return;commitPending();remember('重新排序');
   const byName=(a,b)=>a.file.name.localeCompare(b.file.name,'zh-Hant',{numeric:true,sensitivity:'base'});
   app.records=[...app.records].sort(mode==='name'?byName:(a,b)=>a.shot.time-b.shot.time||byName(a,b));refresh();status(mode==='name'?'已依原檔名排序，編號跟著更新。':'已依時間排序，編號跟著更新。');
 };
@@ -171,7 +187,7 @@ function dropPlace(e){
 $('list').addEventListener('dragstart',e=>{const r=recordOf(e.target);if(!r||app.busy){e.preventDefault();return}dragging=app.ticked.has(r)?app.ordered.filter(x=>app.ticked.has(x)):[r];e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',r.file.name)});
 $('list').addEventListener('dragover',e=>{if(!dragging)return;clearMarks();const p=dropPlace(e);if(!p)return;e.preventDefault();p.node.classList.add(p.target?(p.after?'drop-after':'drop-before'):'drop-into')});
 $('list').addEventListener('drop',e=>{
-  if(!dragging)return;e.preventDefault();const p=dropPlace(e),items=dragging;dragging=null;clearMarks();if(!p)return;remember(`移動 ${items.length} 份`);
+  if(!dragging)return;e.preventDefault();const p=dropPlace(e),items=dragging;dragging=null;clearMarks();if(!p)return;commitPending();remember(`移動 ${items.length} 份`);
   const to=p.target||{kind:'admin',date:p.group.date,activity:p.group.name,category:p.category};
   for(const r of items)if(to.kind==='admin'&&(p.group||hasActivity(to))){r.kind='admin';r.date=to.date;r.activity=to.activity;if(to.category!==undefined)r.category=to.category}
   if(p.target){const rest=app.records.filter(r=>!items.includes(r));rest.splice(rest.indexOf(p.target)+(p.after?1:0),0,...items);app.records=rest}
@@ -181,11 +197,30 @@ $('list').addEventListener('dragend',()=>{dragging=null;clearMarks()});
 
 // ===== 命名欄位 =====
 function same(list,key){const v=list[0]?.[key]??'';return list.every(r=>r[key]===v)?v:null}
-// 換檔時載入該檔的資料；還沒套用的輸入（例如先打好名稱、再去勾選檔案）會保留。
+// 改了日期或名稱卻沒按「套用」就換檔、選類別或匯出時，把修改存進原本那幾份，不讓它不見。
+// 還沒命名的檔案：打好的名稱先留在欄位裡（可能是先打名稱、再去勾選檔案），all 為 true 才套用；
+// 只改了日期時，saveDate 為 true 就記在那份檔案上。回傳要告訴使用者的話，沒有修改就回傳空字串。
+function commitPending(all=false,saveDate=false){
+  const d=app.dirtyDate,date=$('date').value,ok=validDate(date),activity=app.dirtyActivity?clean($('activity').value):'';
+  const list=app.fieldList.filter(r=>r.kind!=='lit'&&app.records.includes(r)),named=list.some(hasActivity);
+  if(!list.length||!(d||activity))return '';
+  if(!named&&(app.tab==='lit'||!all&&(activity||!saveDate)))return '';
+  app.dirtyDate=app.dirtyActivity=app.carried=false;
+  const changes=list.map(r=>({r,date:hasActivity(r)?(d&&ok?date:r.date):ok?date:r.date,activity:activity&&(hasActivity(r)||ok)?activity:r.activity})).filter(c=>c.date!==c.r.date||c.activity!==c.r.activity);
+  const badDate=d&&!ok?'日期沒有填完整，維持原本的日期。':'';if(!changes.length)return badDate;
+  remember(`修改 ${changes.length} 份的日期或名稱`);for(const c of changes){c.r.date=c.date;c.r.activity=c.activity}
+  const first=changes[0],alike=changes.every(c=>c.date===first.date&&c.activity===first.activity);
+  return (!alike?`已存下 ${changes.length} 份的修改。`:first.activity?`已存下修改：${changes.length} 份是 ${roc(first.date)}「${first.activity}」。`:`已記下剛才那${changes.length>1?` ${changes.length} `:''}份的日期 ${roc(first.date)}。`)+badDate;
+}
+// 換檔時載入該檔的資料；還沒套用的輸入（例如先打好名稱、再去勾選檔案）會保留，並提醒還沒套用。
 function loadFields(){
-  const list=targets();if(!list.length)return;
+  const list=targets(),moved=app.loadedFor!==app.current,saved=commitPending(false,moved&&!app.ticked.size),typed=clean($('activity').value);
+  if(moved&&!app.ticked.size&&!app.dirtyActivity)app.dirtyDate=false;
+  app.fieldList=list;app.loadedFor=app.current;if(!list.length)return;
   if(list.every(r=>r.kind==='lit'))app.tab='lit';else if(list.some(hasActivity)&&list.every(r=>r.kind!=='lit'))app.tab='admin';
-  const named=list.some(hasActivity);if(named)app.dirtyDate=app.dirtyActivity=false;
+  const named=list.some(hasActivity),waiting=moved&&app.dirtyActivity&&typed;if(named)app.dirtyDate=app.dirtyActivity=false;
+  app.carried=app.dirtyDate&&(app.carried||moved);
+  if(saved)status(saved,'復原',undo);else if(waiting)status(named?`剛才填的「${typed}」沒有套用到任何檔案，已清掉。`:`「${typed}」還沒套用。要用在${app.ticked.size?`勾選的 ${list.length} 份`:'這份'}，請按 Enter 或「套用」。`);
   if(!app.dirtyActivity){const v=same(list,'activity');$('activity').value=v??'';$('activity').placeholder=v===null?'（選到不同的活動）':'例如：霸凌審查會議'}
   if(!app.dirtyDate){const v=same(list,'date');$('date').value=v||list.map(fileDay).sort()[0]}
   if(document.activeElement!==$('note')){const v=same(list,'note');$('note').value=v??'';$('note').placeholder=v===null?'（各份說明不同）':'例如：調查報告'}
@@ -196,13 +231,14 @@ function drawHint(){
   const list=targets(),v=$('date').value,days=[...new Set(list.map(fileDay))].sort(),exif=list.length&&list.every(r=>r.shot.source==='exif');let text='',warn=true;
   if(!validDate(v))text='請選擇日期';
   else if(days.length>1)text=`選到的檔案橫跨 ${shortDay(days[0])}～${shortDay(days.at(-1))}，請確認活動日期`;
+  else if(days.length&&days[0]!==v&&app.carried){text=`日期沿用剛才填的；${list.length>1?'這些檔案':'這份'}的${exif?'拍攝日':'檔案日期'}是 ${shortDay(days[0])}，請確認`}
   else if(days.length&&days[0]!==v){text=`${exif?'照片拍攝日':'檔案日期'}是 ${shortDay(days[0])}，和填的不同`;warn=exif}
   else if(exif){text='依照片拍攝日填入';warn=false}
   else if(!list.every(hasActivity))text='依檔案日期填入，請確認是不是活動當天';
   $('dateHint').textContent=text;$('dateHint').classList.toggle('warn',warn);$('roc').textContent=validDate(v)?'民國 '+roc(v):'';
 }
 function activityError(){return !validDate($('date').value)?'請選擇日期。':!clean($('activity').value)?'請填活動名稱。':''}
-function setActivity(list,date,activity){for(const r of list){r.kind='admin';r.date=date;r.activity=activity}app.dirtyDate=app.dirtyActivity=false}
+function setActivity(list,date,activity){for(const r of list){r.kind='admin';r.date=date;r.activity=activity}app.dirtyDate=app.dirtyActivity=app.carried=false}
 function applyActivity(){
   const list=targets(),error=activityError();if(app.busy||!list.length)return;$('activityError').textContent=error;if(error){(error.includes('日期')?$('date'):$('activity')).focus();return}
   const date=$('date').value,activity=clean($('activity').value),wasDone=list.every(r=>!missing(r).length),day=list.length===1&&!hasActivity(list[0])?fileDay(list[0]):null;
@@ -216,7 +252,8 @@ function applyActivity(){
 }
 function setCategory(name){
   const list=targets();if(app.busy||app.tab!=='admin'||app.panel!=='name'||!list.length)return;
-  // 活動名稱已經打好但還沒按套用：選類別時一起套用。
+  // 已命名的檔案改過日期或名稱：先存下來。還沒命名的：名稱已經打好但沒按套用，選類別時一起套用。
+  const saved=commitPending(false,true);
   const pending=app.dirtyActivity&&!!clean($('activity').value);if(pending&&activityError()){$('activityError').textContent=activityError();return}
   const wasDone=list.every(r=>!missing(r).length),clear=list.every(r=>r.category===name),order=[...app.ordered],at=order.indexOf(list.at(-1)),key=groupKey(list.at(-1));
   const mates=order.filter(r=>groupKey(r)===key);
@@ -225,7 +262,7 @@ function setCategory(name){
   for(const r of list){r.kind='admin';r.category=clear?'':name}
   const after=pool=>{const open=pool.filter(r=>!clean(r.category)&&r.kind!=='lit');return open.find(r=>order.indexOf(r)>at)||open[0]};
   if(wasDone||clear){refresh();reveal()}else{drawList();const next=after(mates)||after(order)||nextTodo();if(next)goTo(next);else{app.ticked.clear();refresh();reveal()}}
-  const left=todoCount();status(clear?`已取消「${name}」。`:`${list.length} 份分到「${name}」。${left?'':'全部完成，可以匯出了。'}`);return true;
+  const left=todoCount();status(saved+(clear?`已取消「${name}」。`:`${list.length} 份分到「${name}」。${left?'':'全部完成，可以匯出了。'}`));return true;
 }
 // 「＋ 自訂」：新增類別後直接套用到目前的檔案；已經有同名類別就直接套用，不重複新增。
 function openCustom(open){
@@ -253,7 +290,7 @@ $('applyActivity').onclick=applyActivity;$('applyLit').onclick=applyLit;
 const onEnter=(id,run)=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();run()}});
 onEnter('activity',applyActivity);onEnter('customCategory',saveCustom);onEnter('note',()=>$('list').focus({preventScroll:true}));for(const id of ['author','year','paperTitle'])onEnter(id,applyLit);
 $('activity').oninput=()=>{app.dirtyActivity=!!$('activity').value.trim();$('activityError').textContent='';drawPanel()};
-function dateChanged(){app.dirtyDate=true;$('activityError').textContent='';drawPanel()}
+function dateChanged(){app.dirtyDate=true;app.carried=false;$('activityError').textContent='';drawPanel()}
 $('date').oninput=dateChanged;
 const shiftDay=n=>{const d=new Date(($('date').value||dateString(new Date()))+'T12:00:00');d.setDate(d.getDate()+n);$('date').value=dateString(d);dateChanged()};
 $('dayPrev').onclick=()=>shiftDay(-1);$('dayNext').onclick=()=>shiftDay(1);
@@ -266,7 +303,7 @@ function drawPanel(){
   const list=targets(),scope=scopeText(),lit=app.tab==='lit',left=todoCount();
   $('adminForm').hidden=lit;$('litForm').hidden=!lit;$('tabAdmin').setAttribute('aria-pressed',String(!lit));$('tabLit').setAttribute('aria-pressed',String(lit));
   for(const id of ['activityScope','categoryScope','litScope'])$(id).textContent=scope;
-  $('applyActivity').textContent=$('applyLit').textContent=`套用到${app.ticked.size?` ${app.ticked.size} 份`:'這份'}`;
+  $('applyActivity').textContent=$('applyLit').textContent=`套用到${app.ticked.size?` ${app.ticked.size} 份`:'這份'}（Enter）`;$('enterTip').hidden=!(app.dirtyActivity&&/[1-9１-９]$/.test($('activity').value.trim()));
   $('applyActivity').classList.toggle('primary',list.some(r=>!hasActivity(r))||app.dirtyActivity||app.dirtyDate);
   const acts=app.groups.filter(g=>g.activity);
   $('activityChips').hidden=!acts.length;$('activityChips').replaceChildren(el('small','','加到：'),...acts.slice(-6).map(g=>{const b=el('button','',`${shortDay(g.date).split('（')[0]} ${g.name}`);b.type='button';b.title=g.title;b.setAttribute('aria-pressed',String(list.length>0&&list.every(r=>groupKey(r)===g.key)));b.onclick=()=>{$('date').value=g.date;$('activity').value=g.name;applyActivity()};return b}));
@@ -278,6 +315,7 @@ function drawPanel(){
   if(r){if(lit)name=baseName({...r,kind:'lit',author:$('author').value,year:$('year').value.trim(),title:$('paperTitle').value})+extension(r.file.name);else name=app.dirtyActivity||app.dirtyDate||!hasActivity(r)||r.kind==='lit'?baseName({...r,kind:'admin',date:$('date').value,activity:$('activity').value})+extension(r.file.name):app.names.get(r);if(lit&&!missing(r).length&&name.replace(extension(name),'')===baseName(r))name=app.names.get(r)}
   $('resultName').textContent=name;$('resultName').classList.toggle('draft',name.includes('〔'));
   $('goNext').textContent=left?`下一份未完成（還有 ${left} 份）→`:'全部完成，前往匯出 →';$('goNext').classList.toggle('primary',!left);
+  const done=app.records.length-left;$('exportReady').hidden=!left||!done;$('exportReady').textContent=`先匯出已完成的 ${done} 份`;
   drawHint();
 }
 for(const id of ['author','year','paperTitle'])$(id).oninput=()=>{$('litError').textContent='';drawPanel()};
@@ -291,12 +329,13 @@ function draw(){
   $('previewName').textContent=app.current?.file.name||'';$('previewName').title=app.current?.file.name||'';
   $('undo').disabled=app.busy||!app.history.length;$('undo').title=app.history.length?`復原：${app.history.at(-1).label}（Ctrl+Z）`:'沒有可復原的步驟';
   const step=!all?1:app.panel==='export'?3:2;for(const n of [1,2,3]){$('step'+n).classList.toggle('current',n===step);$('step'+n).classList.toggle('done',n<step)}
+  for(const n of [2,3])$('step'+n).firstElementChild.disabled=!all||app.busy;
   drawPanel();if(app.panel==='export')drawExport();
 }
 function refresh(){for(const r of [...app.ticked])if(!app.records.includes(r))app.ticked.delete(r);loadFields();draw();showPreview(app.current?.file||null)}
-function showPanel(name){app.panel=name;$('namePanel').hidden=name!=='name';$('exportPanel').hidden=name!=='export';if(name==='export'){app.ticked.clear();exportStatus('')}if(app.records.length)draw()}
+function showPanel(name){app.panel=name;$('namePanel').hidden=name!=='name';$('exportPanel').hidden=name!=='export';if(name==='export'){app.ticked.clear();exportStatus('')}if(app.records.length){loadFields();draw()}}
 function setBusy(on){app.busy=on;$('workspace').inert=on;$('pick').disabled=on;if(app.records.length)draw()}
-function resetBatch(){app.records=[];app.ticked.clear();app.current=app.anchor=null;app.history=[];app.collapsed.clear();app.dirtyDate=app.dirtyActivity=false;app.tab='admin';out.lastSignature=null;$('onlyTodo').checked=false;$('activity').value='';$('customForm').hidden=true;status('');showPanel('name');refresh()}
+function resetBatch(){app.records=[];app.ticked.clear();app.current=app.anchor=null;app.history=[];app.collapsed.clear();app.dirtyDate=app.dirtyActivity=app.carried=false;app.fieldList=[];app.loadedFor=null;app.tab='admin';out.lastSignature=null;$('onlyTodo').checked=false;$('activity').value='';$('customForm').hidden=true;status('');showPanel('name');refresh()}
 
 // ===== 快速鍵 =====
 document.addEventListener('keydown',e=>{
