@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id);
 const dateString=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number(value.slice(0,4))>1911;
+// 年份打成民國（0115-12-15）時換成西元（2026-12-15）；不像民國年就回傳 null。
+const fromRoc=value=>{const m=/^0(\d{3})(-\d{2}-\d{2})$/.exec(value||''),y=m?Number(m[1]):0;return y>=80&&y<=199?`${y+1911}${m[2]}`:null};
 const roc=value=>{const [y,m,d]=value.split('-');return `${Number(y)-1911}.${m}.${d}`};
 // 檔名不能用的符號改成長得很像的全形字（108/109 → 108／109），不會整個消失；
 // 結尾的點與空白去掉；CON、NUL 這類 Windows 保留名稱後面加「_」。
@@ -25,12 +27,12 @@ function hasActivity(r){return validDate(r.date)&&!!clean(r.activity)}
 function missing(r){
   const out=[];
   if(r.kind==='lit'){if(!clean(r.author))out.push('作者');if(!/^\d{4}$/.test(r.year))out.push('年份');if(!clean(r.title))out.push('文獻名稱')}
-  else{if(!hasActivity(r))out.push('活動');if(!clean(r.category))out.push('類別')}
+  else{if(!hasActivity(r))out.push('活動或案件名稱');if(!clean(r.category))out.push('類別')}
   return out;
 }
 function baseName(r){
   if(r.kind==='lit')return `${clean(r.author)||'〔作者〕'}（${/^\d{4}$/.test(r.year)?r.year:'〔年份〕'}）${clean(r.title)||'〔文獻名稱〕'}`;
-  return [validDate(r.date)?roc(r.date):'〔日期〕',clean(r.category)||'〔類別〕',clean(r.activity)||'〔活動名稱〕',clean(r.note)].filter(Boolean).join(separator());
+  return [validDate(r.date)?roc(r.date):'〔日期〕',clean(r.category)||'〔類別〕',clean(r.activity)||'〔名稱〕',clean(r.note)].filter(Boolean).join(separator());
 }
 // 名稱主體相同就一起編號（不分副檔名），號碼照清單順序；超過 99 份自動三位數。
 // 編號後若剛好和別的檔名撞名，再加 (2)，確保整批沒有重複。

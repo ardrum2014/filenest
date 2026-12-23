@@ -36,6 +36,9 @@ async function drawPdf(){
 }
 function turnPdf(delta){if(!pdf.doc)return false;const next=pdf.page+delta;if(next<1||next>pdf.doc.numPages)return false;pdf.page=next;view.scale=1;view.x=view.y=0;paintZoom();clearTimeout(pdf.timer);pdfControls();drawPdf();return true}
 
+// 檔案加入清單後若被搬走、改名、刪除或改過內容，瀏覽器就讀不到了；讀第一個位元組便知道。
+async function canRead(file){try{await file.slice(0,1).arrayBuffer();return true}catch(e){return false}}
+async function failMessage(file,text){return await canRead(file)?message(text,file):message('這份檔案讀不到了，可能在加入之後搬走、改名、刪除或改過內容。請把它重新加入，填好的名稱和類別會保留。')}
 function objectUrl(blob){const url=URL.createObjectURL(blob);view.urls.push(url);return url}
 function message(text,file){
   const box=document.createElement('div');box.className='fallback';const p=document.createElement('p');p.textContent=text;box.append(p);
@@ -44,7 +47,7 @@ function message(text,file){
 }
 function showImage(file,blob,version){
   const img=document.createElement('img');img.alt=file.name;img.draggable=false;
-  img.onerror=()=>{if(version!==view.version)return;resetZoom(false);view.stage.replaceChildren(message('瀏覽器無法顯示這張圖片（格式不支援或檔案損壞），仍可照常命名與匯出。',file))};
+  img.onerror=async()=>{const box=await failMessage(file,'瀏覽器無法顯示這張圖片（格式不支援或檔案損壞），仍可照常命名與匯出。');if(version!==view.version)return;resetZoom(false);view.stage.replaceChildren(box)};
   img.src=objectUrl(blob);view.stage.replaceChildren(img);resetZoom(true);
 }
 async function showPreview(file){
@@ -63,16 +66,16 @@ async function showPreview(file){
       const load=pdfjsLib.getDocument({data,isEvalSupported:false,useSystemFonts:true,useWasm:true,...(window.localPdfAssets||{})});pdf.load=load;
       const doc=await load.promise;if(stale()){load.destroy().catch(()=>{});return}
       pdf.doc=doc;pdf.page=1;resetZoom(true);clearTimeout(pdf.timer);pdfControls();await drawPdf();
-    }catch(e){if(!stale())stage.replaceChildren(message(e.name==='PasswordException'?'這份 PDF 有加密，請先用 PDF 軟體解鎖後再加入。':'無法預覽 PDF：'+e.message,file))}
+    }catch(e){const box=await failMessage(file,e.name==='PasswordException'?'這份 PDF 有加密，請先用 PDF 軟體解鎖後再加入。':/[\u4e00-\u9fff]/.test(e.message)?'無法預覽 PDF：'+e.message:'這份 PDF 無法預覽，檔案可能不完整，仍可照常命名與匯出。');if(!stale())stage.replaceChildren(box)}
   }else if(/^\.hei[cf]$/.test(ext)||/^image\/hei[cf]/.test(file.type)){
     stage.textContent='正在轉換 HEIC 照片，約 1～3 秒…';
     try{
       let jpg=heicCache.get(file);
       if(!jpg){await loadScript('vendor/heic2any.min.js');if(stale())return;const out=await heic2any({blob:file,toType:'image/jpeg',quality:.85});jpg=Array.isArray(out)?out[0]:out;heicCache.set(file,jpg)}
       if(!stale())showImage(file,jpg,version);
-    }catch(e){if(!stale())stage.replaceChildren(message('這張 HEIC 照片無法轉換預覽，仍可照常命名與匯出。',file))}
+    }catch(e){const box=await failMessage(file,'這張 HEIC 照片無法轉換預覽，仍可照常命名與匯出。');if(!stale())stage.replaceChildren(box)}
   }else if(isImageFile(file))showImage(file,file,version);
-  else if(/^\.(txt|csv|md|log|json)$/.test(ext)){const text=await file.slice(0,300000).text();if(stale())return;const pre=document.createElement('pre');pre.textContent=text;stage.append(pre);resetZoom(true)}
+  else if(/^\.(txt|csv|md|log|json)$/.test(ext)){let node;try{node=document.createElement('pre');node.textContent=await file.slice(0,300000).text()}catch(e){node=await failMessage(file,'這份文字檔無法預覽，仍可照常命名與匯出。')}if(stale())return;stage.append(node);resetZoom(node.tagName==='PRE')}
   else stage.append(message('Word、Excel 等格式不能直接預覽，仍可照常命名與匯出。',file));
 }
 

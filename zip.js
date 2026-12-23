@@ -4,15 +4,16 @@
 // 檔案內容不會整份複製進記憶體：每次只讀 8 MB 算檢查碼，ZIP 本體直接引用原檔，幾百張照片也不會讓分頁當掉。
 const zipCrcTable=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function zipCrc32(bytes,crc=0){let c=(crc^0xFFFFFFFF)>>>0;for(let i=0;i<bytes.length;i++)c=zipCrcTable[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+// 每份檔案記下自己原本的修改日期，解壓縮後不會全部變成今天。ZIP 只能記 1980～2107 年。
+function zipTime(ms){const d=new Date(ms),y=d.getFullYear();return y>=1980&&y<=2107?{time:(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),date:((y-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate()}:{time:0,date:33}}
 async function zipFileCrc(file){const chunk=8*1024*1024;let crc=0;for(let pos=0;pos<file.size;pos+=chunk)crc=zipCrc32(new Uint8Array(await file.slice(pos,pos+chunk).arrayBuffer()),crc);return crc}
 // entries：[{name:'資料夾/檔名.jpg', file:File}]；onProgress(已完成數)
 async function makeZip(entries,onProgress){
-  const encoder=new TextEncoder(),parts=[],central=[],now=new Date(),limit=0xFFFFFFFF;
-  const time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1),date=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  const encoder=new TextEncoder(),parts=[],central=[],limit=0xFFFFFFFF;
   if(entries.length>0xFFFF)throw new Error('檔案超過 65535 份，請分批匯出');
   let offset=0,centralSize=0,count=0;
   for(const entry of entries){
-    const name=encoder.encode(entry.name),size=entry.file.size;
+    const name=encoder.encode(entry.name),size=entry.file.size,{time,date}=zipTime(entry.file.lastModified);
     // 檔案、每份的標頭與最後的目錄全部加起來都不能超過 4 GB（ZIP 格式的上限）。
     if(offset+30+name.length+size+centralSize+46+name.length+22>limit)throw new Error('檔案總大小超過 4 GB，請分批匯出或改選資料夾');
     const crc=await zipFileCrc(entry.file);

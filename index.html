@@ -20,17 +20,19 @@
 </header>
 
 <input id="files" type="file" multiple hidden>
+<input id="folder" type="file" webkitdirectory multiple hidden>
 
 <main id="welcome" class="welcome">
   <div class="drop">
     <svg viewBox="0 0 88 76" fill="none" aria-hidden="true"><rect x="23" y="8" width="39" height="48" rx="5" fill="#fffaf3" stroke="#c9a68b" transform="rotate(9 23 8)"/><path d="M12 31a5 5 0 015-5h18l7 7h28a5 5 0 015 6l-5 27H17z" fill="#efc6a8" stroke="#c68b62"/><path d="M12 38h63l-5 28H17z" fill="#f8ddc4" stroke="#c68b62"/><path d="M40 45v14m-5-9l5-5 5 5" stroke="#a26c47" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <strong>把檔案或資料夾拖進來</strong>
     <p>好幾場活動混在一起、原檔名是亂數都沒關係。原始檔案不會被修改。</p>
-    <button id="pick" class="primary" type="button">選擇檔案</button>
+    <div class="pick-row"><button id="pick" class="primary" type="button">選擇檔案</button><button id="pickFolder" type="button">選擇資料夾</button></div>
+    <p id="folderHint" class="hint">選資料夾時，瀏覽器會問要不要「上傳」，請按「上傳」。檔案只在這台電腦讀取，不會傳到網路上。</p>
     <p id="welcomeStatus" class="hint warn" role="status"></p>
   </div>
   <ol class="howto">
-    <li><b>選取</b>勾選同一場活動的檔案</li>
+    <li><b>選取</b>勾選同一場活動或案件的檔案</li>
     <li><b>命名</b>填一次日期和名稱，按 Enter</li>
     <li><b>分類</b>看預覽，按 1～9 選類別</li>
   </ol>
@@ -39,11 +41,13 @@
 <main id="workspace" class="workspace" hidden>
   <section class="panel list-panel" aria-label="檔案清單">
     <div class="list-tools">
-      <button id="addMore" type="button">＋ 加入</button>
+      <button id="addMore" type="button">＋ 檔案</button>
+      <button id="addFolder" type="button" title="瀏覽器會問要不要「上傳」，請按「上傳」。檔案只在這台電腦讀取，不會傳到網路上。">＋ 資料夾</button>
       <select id="sortMode" aria-label="重新排序"><option value="">排序…</option><option value="time">依拍攝／檔案時間</option><option value="name">依原檔名</option></select>
       <label class="check"><input id="onlyTodo" type="checkbox">只看未完成</label>
     </div>
     <div class="progress"><span id="progressText" role="status"></span><i><b id="progressBar"></b></i></div>
+    <div id="twinNote" class="twin-note" hidden><span id="twinText"></span><button id="twinTick" class="link" type="button"></button><button id="twinClose" class="link" type="button" aria-label="關閉這則提醒" title="關閉這則提醒">×</button></div>
     <div id="list" class="list" tabindex="0" aria-label="檔案，↑ ↓ 換檔"></div>
     <div class="list-foot"><label class="check"><input id="selectAll" type="checkbox">全選</label><span id="selectedText"></span><button id="removeSelected" class="link" type="button">移除選取</button></div>
   </section>
@@ -64,13 +68,13 @@
       <div class="tabs" role="group" aria-label="命名模式"><button id="tabAdmin" type="button" aria-pressed="true">活動文件</button><button id="tabLit" type="button" aria-pressed="false">論文文獻</button></div>
 
       <div id="adminForm">
-        <h2>① 活動 <small id="activityScope"></small></h2>
+        <h2>① 活動或案件 <small id="activityScope"></small></h2>
         <div id="activityChips" class="chips" hidden></div>
         <label for="date">日期 <span id="roc"></span></label>
-        <div class="date-row"><button id="dayPrev" type="button" aria-label="前一天">←</button><input id="date" type="date"><button id="dayNext" type="button" aria-label="後一天">→</button></div>
+        <div class="date-row"><button id="dayPrev" type="button" aria-label="前一天">←</button><input id="date" type="date" max="9999-12-31"><button id="dayNext" type="button" aria-label="後一天">→</button></div>
         <p id="dateHint" class="hint"></p>
-        <label for="activity">活動名稱</label>
-        <input id="activity" type="text" maxlength="70" placeholder="例如：霸凌審查會議" autocomplete="off" aria-describedby="activityHint">
+        <label for="activity">活動或案件名稱</label>
+        <input id="activity" type="text" maxlength="70" placeholder="例如：霸凌審查會議、午餐費調查" autocomplete="off" aria-describedby="activityHint">
         <p id="activityHint" class="hint">會寫進檔名，請勿填學生姓名；個案請用代號。</p>
         <p id="enterTip" class="hint warn" hidden>要選類別嗎？先按 Enter 套用名稱，再按數字鍵。</p>
         <button id="applyActivity" class="wide" type="button"></button>
@@ -97,9 +101,8 @@
         <button id="applyLit" class="wide" type="button"></button>
         <p id="litError" class="error" role="alert"></p>
       </div>
-
-      <div class="result"><small>這份的新檔名</small><strong id="resultName"></strong></div>
     </div>
+    <div class="result"><small>這份的新檔名</small><strong id="resultName"></strong></div>
     <button id="goNext" class="primary wide" type="button"></button>
     <button id="exportReady" class="link" type="button" hidden></button>
   </section>
@@ -107,6 +110,7 @@
   <section id="exportPanel" class="panel side-panel" aria-label="匯出" hidden>
     <div class="side-scroll">
       <h2>匯出 <small id="exportCount"></small></h2>
+      <div id="brokenBox" class="notice bad" hidden><strong id="brokenTitle"></strong><ul id="brokenList"></ul><p>可能在加入之後搬走、改名、刪除或改過內容。請把它們重新拖進來，填好的名稱和類別會保留。</p><button id="dropBroken" type="button"></button></div>
       <p id="partialHint" class="hint warn" hidden></p>
       <label for="folderBy">分類到子資料夾</label>
       <select id="folderBy"><option value="">不分類，全部放在一起</option><option value="activity">依活動</option><option value="purpose">依類別</option><option value="date">依日期</option><option value="activity-purpose">依活動，再依類別</option></select>
@@ -114,10 +118,13 @@
       <div id="directory" class="directory"></div>
       <button id="chooseDir" class="wide" type="button">選擇資料夾</button>
       <p id="dirHint" class="hint">不能直接選「桌面」「文件」「下載」本身，要選裡面的資料夾。還沒有的話，先新增一個，例如「已整理」。</p>
+      <p id="dateNote" class="hint"></p>
+      <button id="useZip" class="link" type="button" hidden></button>
       <h2>匯出後的樣子</h2>
       <div id="tree" class="tree"></div>
     </div>
     <p id="exportStatus" class="hint" role="status"></p>
+    <div id="nextSteps" class="notice" hidden><strong>接下來</strong><ol><li id="nextCheck"></li><li>確認沒問題，再自己刪除舊檔案。舊檔案還在原來的地方，這個網頁不會動到它。</li></ol><button id="saveReport" type="button">下載新舊檔名對照表</button></div>
     <button id="export" class="primary wide" type="button"></button>
     <button id="clearAll" class="wide" type="button" hidden>清空，整理下一批</button>
     <button id="backToName" class="link" type="button">← 返回修改</button>
