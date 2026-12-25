@@ -20,7 +20,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(
 .logo{width:30px;height:30px;color:var(--accent)}h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap}h1 small{font-weight:400;font-size:12.5px;color:var(--muted);margin-left:8px}
 .steps{display:flex;gap:4px;list-style:none;margin:0 auto;padding:0;font-size:13.5px;color:var(--muted);white-space:nowrap}.steps li{padding:4px 12px;border-radius:20px}.steps .current{background:#f0dcc4;color:#6b3d1f}.steps .done{color:var(--ok)}.steps button{border:0;background:none!important;padding:0;color:inherit;border-radius:4px}.steps button:not(:disabled):hover{text-decoration:underline;text-underline-offset:3px}.steps button:disabled{opacity:1}
 .badge{font-size:12.5px;color:var(--ok);white-space:nowrap}
-footer{flex:none;text-align:center;font-size:11.5px;color:var(--muted);padding:3px 8px 5px}
+footer a{color:inherit;text-decoration:underline}footer{flex:none;text-align:center;font-size:11.5px;color:var(--muted);padding:3px 8px 5px}
 
 .welcome{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px}
 .drop{width:min(640px,100%);text-align:center;padding:38px 24px;border:2px dashed #cfae8b;border-radius:16px;background:var(--paper)}.drop svg{width:92px}.drop strong{display:block;font-size:22px;font-weight:600;margin:6px 0}.drop p{color:var(--muted);margin:0 0 18px}.drop button{padding:10px 28px;font-size:16px}#welcomeStatus{margin:12px 0 0}#welcomeStatus:empty{display:none}
